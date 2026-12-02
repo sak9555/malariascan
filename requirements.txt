@@ -1,0 +1,14 @@
+numpy
+pandas
+scipy
+scikit-learn
+scikit-image
+opencv-python-headless
+matplotlib
+joblib
+reportlab
+fastapi
+uvicorn
+python-multipart
+pydantic
+pytest
