@@ -80,3 +80,16 @@ def test_monitor_flags_degraded_photo_stream_but_not_normal_one():
     drift = psi(ref["sharpness"].values, bad["sharpness"].values)
     # PSI is noisy with ~60 photos, so test separation rather than a single absolute cut-off
     assert drift > 0.25 and drift > 5 * ok
+
+
+@pytest.mark.skipif(not os.path.exists(BUNDLE), reason="train first: python -m src.train")
+def test_gradcam_panel_and_bad_samples():
+    import cv2
+    b = joblib.load(BUNDLE)
+    assert b.get("cnn") is not None
+    r = analyze(slide(5, 0.35)[0], b)
+    assert r["status"] == "OK" and r["_gradcam"].ndim == 3
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in ["smear_blurry", "smear_dark"]:
+        img = cv2.imread(os.path.join(here, "..", "sample", "bad", f + ".png"))
+        assert analyze(img, b, annotate=False)["status"] == "REJECTED"

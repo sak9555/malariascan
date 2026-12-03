@@ -41,11 +41,13 @@ def make_slide(rng, style, n_cells=45, size=512, para_rate=0.2, crowd=0.9):
         cv2.circle(canvas, (x, y), r, col.tolist(), -1, cv2.LINE_AA)
         pallor = (0.5 * col + 0.5 * style["bg"]).tolist()
         cv2.circle(canvas, (x, y), int(r * 0.42), pallor, -1, cv2.LINE_AA)
+        c["para"] = []
         if c["label"] == 1:
             for _ in range(int(rng.choice([1, 1, 1, 2]))):
                 ang, d = rng.uniform(0, 6.28), rng.uniform(0.15, 0.55) * r
                 px, py = int(x + d * np.cos(ang)), int(y + d * np.sin(ang))
                 pr = int(rng.integers(2, 6))
+                c["para"].append((px, py, pr))
                 fade = rng.uniform(0.0, 0.65) if rng.random() < 0.35 else rng.uniform(0.0, 0.2)  # faint early-stage rings
                 pc = ((1 - fade) * style["para"] + fade * col).tolist()
                 cv2.circle(canvas, (px, py), pr, pc, 2 if pr > 2 else -1, cv2.LINE_AA)

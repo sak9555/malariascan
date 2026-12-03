@@ -6,15 +6,16 @@ from sklearn.isotonic import IsotonicRegression
 
 
 class ScreeningModel:
-    def __init__(self, alpha=0.10, recall_target=0.95, seed=0):
+    def __init__(self, alpha=0.10, recall_target=0.95, seed=0, clf=None):
         self.alpha, self.recall_target = alpha, recall_target
-        self.clf = HistGradientBoostingClassifier(max_depth=5, learning_rate=0.06, max_iter=300, random_state=seed)
+        self.clf = clf if clf is not None else HistGradientBoostingClassifier(max_depth=5, learning_rate=0.06, max_iter=300, random_state=seed)
         self.iso = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0)
         self.qhat = 1.0
         self.threshold = 0.5
 
-    def fit(self, X, y, X_iso, y_iso, X_conf, y_conf):
-        self.clf.fit(X, y)
+    def fit(self, X, y, X_iso, y_iso, X_conf, y_conf, refit=True):
+        if refit:
+            self.clf.fit(X, y)
         self.iso.fit(self.clf.predict_proba(X_iso)[:, 1], y_iso)
         p = self.proba(X_conf)
         # recall-first threshold: the highest cutoff that still catches >= recall_target of infected cells

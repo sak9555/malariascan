@@ -3,6 +3,7 @@ import numpy as np
 import cv2
 from .cvcore import quality_gate, normalize_stain, segment_cells
 from .features import cell_features
+from .cnn import crops_to_matrix, masked
 
 MIN_CELLS = 15
 DISCLAIMER = "Screening aid only - not a diagnosis. Confirm with a laboratory test (microscopy or RDT) and a clinician."
@@ -33,6 +34,7 @@ def risk_band(par, confident=None, uncertain=0):
 
 
 def featurize(img, bundle):
+    """-> (cells, X) where each row of X is [hand-made features | 32x32x3 crop pixels]."""
     work = normalize_stain(img, bundle["ref"]) if bundle.get("normalize", True) else img
     cells = [c for c in segment_cells(work) if not c["edge"]]
     X, keep = [], []
@@ -41,7 +43,9 @@ def featurize(img, bundle):
         if f is not None:
             X.append(f)
             keep.append(c)
-    return keep, (np.vstack(X) if X else np.zeros((0, 1)))
+    if not X:
+        return keep, np.zeros((0, 1))
+    return keep, np.hstack([np.vstack(X), crops_to_matrix([masked(c["crop"], c["mask"]) for c in keep])]).astype(np.float32)
 
 
 def analyze(img, bundle, annotate=True):
@@ -73,9 +77,30 @@ def analyze(img, bundle, annotate=True):
         "disclaimer": DISCLAIMER,
     }
     if annotate:
+        if bundle.get("cnn") is not None:
+            out["_gradcam"] = gradcam_panel(cells, p, bundle["cnn"])
         vis = img.copy()
         for c, d in zip(cells, dec):
             x0, y0, x1, y1 = c["bbox"]
             cv2.rectangle(vis, (x0, y0), (x1, y1), COLORS[str(d)], 2)
         out["_annotated"] = vis
     return out
+
+
+def gradcam_panel(cells, p, net, top=6, tile=110):
+    """Most suspicious cells with a heat-map of what the CNN looked at (red = evidence for 'infected')."""
+    order = np.argsort(-np.asarray(p))[:top]
+    tiles = []
+    for i in order:
+        crop = masked(cells[int(i)]["crop"], cells[int(i)]["mask"])
+        cam, _ = net.cam(crop)
+        base = cv2.resize(crop, (tile, tile), interpolation=cv2.INTER_CUBIC)
+        heat = cv2.applyColorMap((cv2.resize(cam, (tile, tile)) * 255).astype(np.uint8), cv2.COLORMAP_JET)
+        both = cv2.addWeighted(base, 0.55, heat, 0.45, 0)
+        t = np.hstack([base, both])
+        cv2.putText(t, f"p={float(p[int(i)]):.2f}", (4, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
+        tiles.append(t)
+    while len(tiles) % 2:
+        tiles.append(np.zeros_like(tiles[0]))
+    rows = [np.hstack(tiles[j:j + 2]) for j in range(0, len(tiles), 2)]
+    return np.vstack(rows) if rows else None

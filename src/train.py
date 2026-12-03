@@ -1,4 +1,8 @@
-"""Train + evaluate.  python -m src.train                      (synthetic smears, runs anywhere)
+"""Train + evaluate three cell classifiers on the same held-out patients:
+   gbm   = gradient boosting on hand-made features (the v1 model)
+   cnn   = convolutional neural network on raw 32x32 pixels (hand-written NumPy, see src/cnn.py)
+   blend = average of the two
+   python -m src.train                      (synthetic smears, runs anywhere)
                        python -m src.train --source kaggle --dir data/cell_images   (real NIH cell crops)
 Splits are by PATIENT, never by cell, so no patient appears in both train and test."""
 import argparse, json, os, glob
@@ -9,6 +13,11 @@ from .cvcore import fit_reference, quality_gate
 from .features import cell_features, NAMES
 from .model import ScreeningModel, expected_calibration_error
 from .pipeline import featurize, analyze
+from .cnn import CNNClassifier, crops_to_matrix, masked, SIZE
+from .blend import Cols, Blend
+from sklearn.ensemble import HistGradientBoostingClassifier
+
+NF = len(NAMES)
 
 OUT, MODELS = "reports", "models"
 
@@ -96,24 +105,68 @@ def slide_metrics(bundle, slides):
     return rows
 
 
+def fit_models(D, a):
+    """Train gbm and cnn once, then wrap three calibrated models (gbm / cnn / blend) around them."""
+    gbm = Cols(HistGradientBoostingClassifier(max_depth=5, learning_rate=0.06, max_iter=300, random_state=a.seed), 0, NF)
+    cnn = Cols(CNNClassifier(seed=a.seed, epochs=a.epochs, verbose=True), NF, None)
+    Xtr, ytr = D["train"]
+    gbm.fit(Xtr, ytr)
+    cnn.fit(Xtr, ytr)
+    models = {}
+    for name, clf in (("gbm", gbm), ("cnn", cnn), ("blend", Blend([gbm, cnn]))):
+        models[name] = ScreeningModel(alpha=a.alpha, clf=clf).fit(*D["train"], *D["iso"], *D["conf"], refit=False)
+    return models, cnn.clf.net
+
+
+def pointing_game(slides, bundle, seed=0):
+    """Does the CNN's heat-map peak land on the parasite? Compared with a random point inside the cell."""
+    r = np.random.default_rng(seed)
+    net = bundle["cnn"]
+    tot = hit = rand = 0
+    for s in slides:
+        found, _ = featurize(s["img"], bundle)
+        for c in found:
+            d = [np.hypot(c["cx"] - t["cx"], c["cy"] - t["cy"]) for t in s["cells"]]
+            j = int(np.argmin(d)); t = s["cells"][j]
+            if d[j] >= 0.8 * t["r"] or not t.get("para"):
+                continue
+            cam, _ = net.cam(masked(c["crop"], c["mask"]))
+            py, px = np.unravel_index(cam.argmax(), cam.shape)
+            x0, y0, x1, y1 = c["bbox"]
+            gx, gy = x0 + (px + 0.5) / SIZE * (x1 - x0), y0 + (py + 0.5) / SIZE * (y1 - y0)
+            near = lambda x, y: min(np.hypot(x - a_, y - b_) for a_, b_, _ in t["para"]) <= 8
+            ys, xs = np.nonzero(c["mask"]); k = int(r.integers(len(ys)))
+            hit += near(gx, gy); rand += near(x0 + xs[k], y0 + ys[k]); tot += 1
+    return {"infected_cells_checked": tot, "cam_peak_on_parasite": round(hit / max(tot, 1), 3),
+            "random_point_in_cell_baseline": round(rand / max(tot, 1), 3)}
+
+
 def run_synth(a):
     slides = build_slides(a.patients, a.slides_per_patient, a.seed)
     parts = split_patients([s["patient"] for s in slides], a.seed)
     S = {k: [s for s in slides if s["patient"] in v] for k, v in parts.items()}
-    results = {}
-    for normalize in (True, False):
-        ref = fit_reference([s["img"] for s in S["train"]])
-        bundle = {"ref": ref, "normalize": normalize}
-        D = {k: cells_of(S[k], bundle) for k in S}
-        m = ScreeningModel(alpha=a.alpha).fit(*D["train"], *D["iso"], *D["conf"])
-        bundle["model"] = m
-        key = "with_stain_norm" if normalize else "without_stain_norm"
-        results[key] = {"cells": cell_metrics(m, *D["test"])}
-        if normalize:
-            main, Dmain = bundle, D
-            results[key]["slides"] = slide_metrics(bundle, S["test"])
-            results["segmentation"] = seg_recall(S["test"], bundle)
-    return main, results, S, Dmain
+    results = {"models": {}}
+    ref = fit_reference([s["img"] for s in S["train"]])
+    bundle = {"ref": ref, "normalize": True}
+    D = {k: cells_of(S[k], bundle) for k in S}
+    models, net = fit_models(D, a)
+    for name, m in models.items():
+        results["models"][name] = {"cells": cell_metrics(m, *D["test"])}
+    val = {n: float(roc_auc_score(D["iso"][1], m.proba(D["iso"][0]))) for n, m in models.items()}
+    best = max(val, key=val.get)          # rule fixed in advance: ship whichever model has the best validation AUC
+    results["shipped_model"] = {"name": best, "validation_auc": {k: round(v, 4) for k, v in val.items()}}
+    bundle.update({"model": models[best], "cnn": net, "models": models})
+    for name, m in models.items():
+        results["models"][name]["slides"] = slide_metrics({**bundle, "model": m}, S["test"])
+    results["segmentation"] = seg_recall(S["test"], bundle)
+    results["gradcam_pointing_game"] = pointing_game(S["test"], bundle)
+    # ablation: does background white-balance help? (gbm only, same data)
+    nb = {"ref": ref, "normalize": False}
+    D2 = {k: cells_of(S[k], nb) for k in S}
+    g = Cols(HistGradientBoostingClassifier(max_depth=5, learning_rate=0.06, max_iter=300, random_state=a.seed), 0, NF)
+    m2 = ScreeningModel(alpha=a.alpha, clf=g).fit(*D2["train"], *D2["iso"], *D2["conf"])
+    results["gbm_without_stain_norm"] = {"cells": cell_metrics(m2, *D2["test"])}
+    return bundle, results, S, D
 
 
 def seg_recall(slides, bundle):
@@ -145,13 +198,15 @@ def run_kaggle(a):
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         v = cell_features(im, mask)
         if v is not None:
-            X.append(v); y.append(lab); g.append(pid)
-    X, y, g = np.vstack(X), np.array(y), np.array(g)
+            X.append(np.hstack([v.ravel(), crops_to_matrix([masked(im, mask)])[0]])); y.append(lab); g.append(pid)
+    X, y, g = np.vstack(X).astype(np.float32), np.array(y), np.array(g)
     parts = split_patients(g, a.seed)
     sel = {k: np.isin(g, list(v)) for k, v in parts.items()}
-    m = ScreeningModel(alpha=a.alpha).fit(X[sel["train"]], y[sel["train"]], X[sel["iso"]], y[sel["iso"]], X[sel["conf"]], y[sel["conf"]])
-    res = {"kaggle_cells": {"cells": cell_metrics(m, X[sel["test"]], y[sel["test"]]), "patients": len(set(g)), "images": len(y)}}
-    return {"ref": None, "normalize": False, "model": m, "source": "kaggle"}, res
+    D = {k: (X[s], y[s]) for k, s in sel.items()}
+    models, net = fit_models(D, a)
+    res = {"models": {n: {"cells": cell_metrics(m, *D["test"])} for n, m in models.items()},
+           "patients": len(set(g)), "images": int(len(y)), "source": "kaggle (real NIH cell crops)"}
+    return {"ref": None, "normalize": False, "model": models["blend"], "cnn": net, "models": models, "source": "kaggle"}, res
 
 
 def save_plots(bundle, results, S, D):
@@ -159,8 +214,8 @@ def save_plots(bundle, results, S, D):
     import matplotlib.pyplot as plt
     m = bundle["model"]; Xt, yt = D["test"]; p = m.proba(Xt)
     fig, ax = plt.subplots(2, 2, figsize=(11, 8.5))
-    cm = np.array(results["with_stain_norm"]["cells"]["confusion"])
-    ax[0, 0].imshow(cm, cmap="Blues"); ax[0, 0].set_title("Test confusion (recall-first threshold)")
+    cm = np.array(results["models"][results["shipped_model"]["name"]]["cells"]["confusion"])
+    ax[0, 0].imshow(cm, cmap="Blues"); ax[0, 0].set_title("Test confusion (shipped model), recall-first threshold")
     for (i, j), v in np.ndenumerate(cm): ax[0, 0].text(j, i, v, ha="center", va="center", fontsize=14)
     ax[0, 0].set_xticks([0, 1], ["healthy", "infected"]); ax[0, 0].set_yticks([0, 1], ["healthy", "infected"])
     ax[0, 0].set_xlabel("predicted"); ax[0, 0].set_ylabel("actual")
@@ -170,7 +225,7 @@ def save_plots(bundle, results, S, D):
         if k.sum() >= 5: mid.append(p[k].mean()); fr.append(yt[k].mean())
     ax[0, 1].plot([0, 1], [0, 1], "--", c="grey"); ax[0, 1].plot(mid, fr, "o-", c="#0f9d8a")
     ax[0, 1].set_title("Reliability (calibration)"); ax[0, 1].set_xlabel("predicted probability"); ax[0, 1].set_ylabel("observed infected rate")
-    sl = pd.DataFrame(results["with_stain_norm"]["slides"])
+    sl = pd.DataFrame(results["models"][results["shipped_model"]["name"]]["slides"])
     ax[1, 0].bar(sl.condition, sl.mae_parasitemia_pct_points.fillna(0), color="#e6a700")
     ax[1, 0].set_title("Parasitemia error by photo condition"); ax[1, 0].set_ylabel("MAE (percentage points)")
     for i, r in sl.iterrows():
@@ -186,10 +241,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default="synthetic", choices=["synthetic", "kaggle"])
     ap.add_argument("--dir", default="data/cell_images")
-    ap.add_argument("--patients", type=int, default=60)
+    ap.add_argument("--patients", type=int, default=100)
     ap.add_argument("--slides-per-patient", type=int, default=3)
     ap.add_argument("--limit", type=int, default=0, help="kaggle: use at most N images (fast test)")
     ap.add_argument("--alpha", type=float, default=0.10)
+    ap.add_argument("--epochs", type=int, default=24, help="CNN training epochs")
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True); os.makedirs(MODELS, exist_ok=True)
@@ -202,6 +258,7 @@ def main():
     else:
         bundle, results = run_kaggle(a)
     bundle["feature_names"] = NAMES
+    bundle.pop("models", None)   # the comparison copies are only needed for the metrics above
     joblib.dump(bundle, f"{MODELS}/bundle.joblib")
     json.dump(results, open(f"{OUT}/metrics.json", "w"), indent=2)
     print(json.dumps(results, indent=2))

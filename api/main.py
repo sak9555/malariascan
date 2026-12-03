@@ -7,7 +7,7 @@ from fastapi.responses import Response
 from src.pipeline import analyze
 from src.report import build_pdf
 
-app = FastAPI(title="MalariaScan API", version="1.0",
+app = FastAPI(title="MalariaScan API", version="2.0",
               description="Screening aid for malaria blood smears. Not a diagnosis.")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 BUNDLE = joblib.load(os.path.join(os.path.dirname(__file__), "..", "models", "bundle.joblib"))
@@ -30,7 +30,7 @@ async def read_image(file: UploadFile):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": "MalariaScan v1"}
+    return {"status": "ok", "model": "MalariaScan v2 (CNN + gradient boosting)"}
 
 
 @app.post("/analyze")
@@ -38,9 +38,13 @@ async def analyze_ep(file: UploadFile = File(...)):
     img = await read_image(file)
     r = analyze(img, BUNDLE)
     vis = r.pop("_annotated", None)
+    cam = r.pop("_gradcam", None)
     if vis is not None:
         ok, png = cv2.imencode(".png", vis)
         r["annotated_png_base64"] = base64.b64encode(png.tobytes()).decode()
+    if cam is not None:
+        ok, png = cv2.imencode(".png", cam)
+        r["gradcam_png_base64"] = base64.b64encode(png.tobytes()).decode()
     return r
 
 
@@ -49,5 +53,6 @@ async def report_ep(file: UploadFile = File(...)):
     img = await read_image(file)
     r = analyze(img, BUNDLE)
     vis = r.pop("_annotated", img)
-    return Response(build_pdf(r, vis, file.filename or "smear"), media_type="application/pdf",
+    cam = r.pop("_gradcam", None)
+    return Response(build_pdf(r, vis, file.filename or "smear", cam), media_type="application/pdf",
                     headers={"Content-Disposition": "attachment; filename=malariascan_report.pdf"})

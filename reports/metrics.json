@@ -1,99 +1,244 @@
 {
-  "with_stain_norm": {
-    "cells": {
-      "n_cells": 1814,
-      "prevalence": 0.15,
-      "auc": 0.9802,
-      "pr_auc": 0.9027,
-      "brier": 0.0345,
-      "ece": 0.0184,
-      "threshold": 0.0057,
-      "recall": 1.0,
-      "precision": 0.2989,
-      "specificity": 0.5863,
-      "confusion": [
-        [
-          904,
-          638
+  "models": {
+    "gbm": {
+      "cells": {
+        "n_cells": 2844,
+        "prevalence": 0.146,
+        "auc": 0.9856,
+        "pr_auc": 0.9304,
+        "brier": 0.0262,
+        "ece": 0.0179,
+        "threshold": 0.1148,
+        "recall": 0.959,
+        "precision": 0.7094,
+        "specificity": 0.9329,
+        "confusion": [
+          [
+            2266,
+            163
+          ],
+          [
+            17,
+            398
+          ]
         ],
-        [
-          0,
-          272
-        ]
-      ],
-      "conformal_target": 0.9,
-      "conformal_coverage": 0.989,
-      "uncertain_fraction": 0.1053
+        "conformal_target": 0.9,
+        "conformal_coverage": 0.981,
+        "uncertain_fraction": 0.0401
+      },
+      "slides": [
+        {
+          "condition": "clean",
+          "slides": 60,
+          "rejected_by_quality_gate": 0,
+          "mae_parasitemia_pct_points": 3.0
+        },
+        {
+          "condition": "blur",
+          "slides": 60,
+          "rejected_by_quality_gate": 60,
+          "mae_parasitemia_pct_points": null
+        },
+        {
+          "condition": "dark",
+          "slides": 60,
+          "rejected_by_quality_gate": 45,
+          "mae_parasitemia_pct_points": 2.66
+        },
+        {
+          "condition": "noise",
+          "slides": 60,
+          "rejected_by_quality_gate": 0,
+          "mae_parasitemia_pct_points": 4.89
+        },
+        {
+          "condition": "jpeg",
+          "slides": 60,
+          "rejected_by_quality_gate": 26,
+          "mae_parasitemia_pct_points": 5.88
+        },
+        {
+          "condition": "glare",
+          "slides": 60,
+          "rejected_by_quality_gate": 6,
+          "mae_parasitemia_pct_points": 3.88
+        }
+      ]
     },
-    "slides": [
-      {
-        "condition": "clean",
-        "slides": 39,
-        "rejected_by_quality_gate": 0,
-        "mae_parasitemia_pct_points": 3.69
+    "cnn": {
+      "cells": {
+        "n_cells": 2844,
+        "prevalence": 0.146,
+        "auc": 0.9632,
+        "pr_auc": 0.8636,
+        "brier": 0.0424,
+        "ece": 0.0267,
+        "threshold": 0.0556,
+        "recall": 0.9349,
+        "precision": 0.5381,
+        "specificity": 0.8629,
+        "confusion": [
+          [
+            2096,
+            333
+          ],
+          [
+            27,
+            388
+          ]
+        ],
+        "conformal_target": 0.9,
+        "conformal_coverage": 0.9536,
+        "uncertain_fraction": 0.0095
       },
-      {
-        "condition": "blur",
-        "slides": 39,
-        "rejected_by_quality_gate": 39,
-        "mae_parasitemia_pct_points": null
+      "slides": [
+        {
+          "condition": "clean",
+          "slides": 60,
+          "rejected_by_quality_gate": 0,
+          "mae_parasitemia_pct_points": 4.51
+        },
+        {
+          "condition": "blur",
+          "slides": 60,
+          "rejected_by_quality_gate": 60,
+          "mae_parasitemia_pct_points": null
+        },
+        {
+          "condition": "dark",
+          "slides": 60,
+          "rejected_by_quality_gate": 45,
+          "mae_parasitemia_pct_points": 4.36
+        },
+        {
+          "condition": "noise",
+          "slides": 60,
+          "rejected_by_quality_gate": 0,
+          "mae_parasitemia_pct_points": 4.68
+        },
+        {
+          "condition": "jpeg",
+          "slides": 60,
+          "rejected_by_quality_gate": 26,
+          "mae_parasitemia_pct_points": 5.95
+        },
+        {
+          "condition": "glare",
+          "slides": 60,
+          "rejected_by_quality_gate": 6,
+          "mae_parasitemia_pct_points": 6.79
+        }
+      ]
+    },
+    "blend": {
+      "cells": {
+        "n_cells": 2844,
+        "prevalence": 0.146,
+        "auc": 0.9833,
+        "pr_auc": 0.9396,
+        "brier": 0.0259,
+        "ece": 0.0162,
+        "threshold": 0.0455,
+        "recall": 0.9398,
+        "precision": 0.7091,
+        "specificity": 0.9341,
+        "confusion": [
+          [
+            2269,
+            160
+          ],
+          [
+            25,
+            390
+          ]
+        ],
+        "conformal_target": 0.9,
+        "conformal_coverage": 0.9891,
+        "uncertain_fraction": 0.0788
       },
-      {
-        "condition": "dark",
-        "slides": 39,
-        "rejected_by_quality_gate": 31,
-        "mae_parasitemia_pct_points": 3.57
-      },
-      {
-        "condition": "noise",
-        "slides": 39,
-        "rejected_by_quality_gate": 0,
-        "mae_parasitemia_pct_points": 5.83
-      },
-      {
-        "condition": "jpeg",
-        "slides": 39,
-        "rejected_by_quality_gate": 19,
-        "mae_parasitemia_pct_points": 6.79
-      },
-      {
-        "condition": "glare",
-        "slides": 39,
-        "rejected_by_quality_gate": 6,
-        "mae_parasitemia_pct_points": 3.52
-      }
-    ]
+      "slides": [
+        {
+          "condition": "clean",
+          "slides": 60,
+          "rejected_by_quality_gate": 0,
+          "mae_parasitemia_pct_points": 3.02
+        },
+        {
+          "condition": "blur",
+          "slides": 60,
+          "rejected_by_quality_gate": 60,
+          "mae_parasitemia_pct_points": null
+        },
+        {
+          "condition": "dark",
+          "slides": 60,
+          "rejected_by_quality_gate": 45,
+          "mae_parasitemia_pct_points": 2.7
+        },
+        {
+          "condition": "noise",
+          "slides": 60,
+          "rejected_by_quality_gate": 0,
+          "mae_parasitemia_pct_points": 4.46
+        },
+        {
+          "condition": "jpeg",
+          "slides": 60,
+          "rejected_by_quality_gate": 26,
+          "mae_parasitemia_pct_points": 5.25
+        },
+        {
+          "condition": "glare",
+          "slides": 60,
+          "rejected_by_quality_gate": 6,
+          "mae_parasitemia_pct_points": 4.08
+        }
+      ]
+    }
+  },
+  "shipped_model": {
+    "name": "blend",
+    "validation_auc": {
+      "gbm": 0.9938,
+      "cnn": 0.989,
+      "blend": 0.9948
+    }
   },
   "segmentation": {
-    "cells_in_truth": 1819,
-    "cells_found_and_matched": 1814,
-    "recall": 0.997
+    "cells_in_truth": 2851,
+    "cells_found_and_matched": 2844,
+    "recall": 0.998
   },
-  "without_stain_norm": {
+  "gradcam_pointing_game": {
+    "infected_cells_checked": 415,
+    "cam_peak_on_parasite": 0.901,
+    "random_point_in_cell_baseline": 0.205
+  },
+  "gbm_without_stain_norm": {
     "cells": {
-      "n_cells": 1814,
-      "prevalence": 0.15,
-      "auc": 0.98,
-      "pr_auc": 0.9183,
-      "brier": 0.0318,
-      "ece": 0.0163,
-      "threshold": 0.0588,
-      "recall": 0.9706,
-      "precision": 0.5029,
-      "specificity": 0.8307,
+      "n_cells": 2844,
+      "prevalence": 0.146,
+      "auc": 0.9871,
+      "pr_auc": 0.9313,
+      "brier": 0.0277,
+      "ece": 0.0166,
+      "threshold": 0.0037,
+      "recall": 0.9952,
+      "precision": 0.3416,
+      "specificity": 0.6723,
       "confusion": [
         [
-          1281,
-          261
+          1633,
+          796
         ],
         [
-          8,
-          264
+          2,
+          413
         ]
       ],
       "conformal_target": 0.9,
-      "conformal_coverage": 0.9851,
-      "uncertain_fraction": 0.0871
+      "conformal_coverage": 0.9747,
+      "uncertain_fraction": 0.0211
     }
   }
 }
